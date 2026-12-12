@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { db } from "../../src/db/db.js";
 import { entries } from "../../src/db/schema.js";
 import { eq } from "drizzle-orm";
-import { isAuthenticated } from "../../src/lib/auth.js";
+import { isAuthenticated, requireJson } from "../../src/lib/auth.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!isAuthenticated(req)) {
@@ -16,6 +16,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // PATCH - Update entry
   if (req.method === "PATCH") {
+    if (!requireJson(req, res)) return;
     try {
       const { aaronWords, electraWords, aaronTime, electraTime, note } = req.body || {};
       const updateData: any = { updatedAt: new Date() };

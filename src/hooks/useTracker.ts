@@ -2,17 +2,18 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { Entry, Settings } from '../types';
 
-const AUTH_TOKEN_KEY = 'smeemo_auth_token';
-
-// Helper to get authorization headers including Bearer token if present
-function getAuthHeaders(customHeaders: Record<string, string> = {}): Record<string, string> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem(AUTH_TOKEN_KEY) : null;
-  const headers: Record<string, string> = { ...customHeaders };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+// Sessions live only in the HttpOnly cookie set by the API; requests send it via
+// credentials: 'include'. Older builds stored a copy of the token here, so clear it.
+const LEGACY_AUTH_TOKEN_KEY = 'smeemo_auth_token';
+if (typeof window !== 'undefined') {
+  try {
+    localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+  } catch {
+    // Storage may be unavailable (private mode); nothing to clean up.
   }
-  return headers;
 }
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 export function useTracker() {
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -22,10 +23,7 @@ export function useTracker() {
 
   const checkSession = useCallback(async () => {
     try {
-      const res = await fetch('/api/session/check', { 
-        credentials: 'include',
-        headers: getAuthHeaders()
-      });
+      const res = await fetch('/api/session/check', { credentials: 'include' });
       if (!res.ok) {
         console.warn('[useTracker] Session check failed', res.status);
         setIsAuthorized(false);
@@ -36,8 +34,6 @@ export function useTracker() {
         setIsAuthorized(true);
         return true;
       } else {
-        // If server says not authorized, remove invalid local token
-        localStorage.removeItem(AUTH_TOKEN_KEY);
         setIsAuthorized(false);
         return false;
       }
@@ -56,16 +52,12 @@ export function useTracker() {
     try {
       const res = await fetch('/api/session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: JSON_HEADERS,
         body: JSON.stringify({ passcode }),
         credentials: 'include',
       });
       
       if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        if (data?.token) {
-          localStorage.setItem(AUTH_TOKEN_KEY, data.token);
-        }
         const authorized = await checkSession();
         if (!authorized) {
           console.warn('[useTracker] Passcode accepted but session validation failed.');
@@ -84,16 +76,10 @@ export function useTracker() {
 
   const logout = async () => {
     try {
-      localStorage.removeItem(AUTH_TOKEN_KEY);
-      await fetch('/api/session', { 
-        method: 'DELETE', 
-        credentials: 'include',
-        headers: getAuthHeaders()
-      });
+      await fetch('/api/session', { method: 'DELETE', credentials: 'include' });
     } catch (e) {
       console.warn("Logout fetch failed", e);
     } finally {
-      localStorage.removeItem(AUTH_TOKEN_KEY);
       setIsAuthorized(false);
     }
   };
@@ -101,10 +87,7 @@ export function useTracker() {
   const fetchEntries = useCallback(async () => {
     if (!isAuthorized) return;
     try {
-      const res = await fetch('/api/entries', { 
-        credentials: 'include',
-        headers: getAuthHeaders()
-      });
+      const res = await fetch('/api/entries', { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setEntries(data);
@@ -117,10 +100,7 @@ export function useTracker() {
 
   const fetchSettings = useCallback(async () => {
     try {
-      const res = await fetch('/api/settings', { 
-        credentials: 'include',
-        headers: getAuthHeaders()
-      });
+      const res = await fetch('/api/settings', { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setSettings(data);
@@ -139,7 +119,7 @@ export function useTracker() {
     try {
       const res = await fetch('/api/entries', {
         method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        headers: JSON_HEADERS,
         body: JSON.stringify(entry),
         credentials: 'include',
       });
@@ -157,11 +137,7 @@ export function useTracker() {
 
   const deleteEntry = async (id: string) => {
     try {
-      const res = await fetch(`/api/entries/${id}`, { 
-        method: 'DELETE', 
-        credentials: 'include',
-        headers: getAuthHeaders()
-      });
+      const res = await fetch(`/api/entries/${id}`, { method: 'DELETE', credentials: 'include' });
       if (res.ok) {
         await fetchEntries();
         toast.success('Entry deleted');
@@ -182,7 +158,7 @@ export function useTracker() {
       }
       const res = await fetch('/api/settings', {
         method: 'PATCH',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        headers: JSON_HEADERS,
         body: JSON.stringify(newSettings),
         credentials: 'include',
       });
@@ -206,7 +182,7 @@ export function useTracker() {
     try {
       const res = await fetch('/api/import', {
         method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        headers: JSON_HEADERS,
         body: JSON.stringify({ ...data, mode }),
         credentials: 'include',
       });

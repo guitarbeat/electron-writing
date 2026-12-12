@@ -2,68 +2,57 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { db } from "../../src/db/db.js";
 import { settings, DEFAULT_SETTINGS } from "../../src/db/schema.js";
 import { eq } from "drizzle-orm";
-import { isAuthenticated } from "../../src/lib/auth.js";
-
-const ALLOWED_SETTINGS_FIELDS = [
-  "personAName", "personBName", "personAColor", "personBColor",
-  "teamColor", "goalsEnabled", "individualGoalsEnabled",
-  "personAWeeklyGoal", "personBWeeklyGoal", "activityThresholds",
-  "defaultChartView", "defaultGridView", "isSetupComplete",
-  "projectTitle", "metric", "projectGoal", "deadline", "startDate",
-  "passcode", "theme"
-];
+import { isAuthenticated, requireJson } from "../../src/lib/auth.js";
+import { sanitizeSettings, toPublicSettings } from "../../src/lib/settings.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const isAuth = isAuthenticated(req);
 
-  // GET - Get settings (public for theme, title, etc; sensitive fields stripped if unauthenticated)
+  // GET - Get settings (public for theme, title, etc; private fields stripped if unauthenticated).
+  // Never writes: the row is created by the first authenticated PATCH or import.
   if (req.method === "GET") {
+    let data: Record<string, unknown>;
     try {
       const results = await db.select().from(settings).where(eq(settings.id, "global")).limit(1);
-      let data = results.length > 0 ? results[0] : { ...DEFAULT_SETTINGS, updatedAt: new Date() };
-      if (results.length === 0) {
-        await db.insert(settings).values(data);
-      }
-      if (!isAuth) {
-        const { passcode, ...publicSettings } = data;
-        return res.status(200).json(publicSettings);
-      }
-      return res.status(200).json(data);
+      data = results.length > 0 ? results[0] : { ...DEFAULT_SETTINGS, updatedAt: new Date() };
     } catch (err: any) {
       console.warn("API Error (Settings GET):", err.message);
-      const defaults = { ...DEFAULT_SETTINGS, updatedAt: new Date() };
-      if (!isAuth) {
-        const { passcode, ...publicDefaults } = defaults;
-        return res.status(200).json(publicDefaults);
-      }
-      return res.status(200).json(defaults);
+      data = { ...DEFAULT_SETTINGS, updatedAt: new Date() };
     }
+    return res.status(200).json(isAuth ? data : toPublicSettings(data));
   }
 
-  // PATCH - Update settings
+  // PATCH - Update settings (including theme) requires a session
   if (req.method === "PATCH") {
-    const isThemeOnly = req.body && Object.keys(req.body).every(k => k === 'theme' || k === 'lastModifiedBy');
-
-    if (!isAuth && !isThemeOnly) {
+    if (!isAuth) {
       return res.status(401).json({ error: "Unauthorized" });
     }
+    if (!requireJson(req, res)) return;
+
+    const body = req.body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({ error: "Request body must be a JSON object" });
+    }
+    const { data: filteredBody, errors } = sanitizeSettings(body, { allowPasscode: true });
+    const lastModifiedBy = body.lastModifiedBy;
+    if (lastModifiedBy !== undefined && (typeof lastModifiedBy !== "string" || lastModifiedBy.length > 100)) {
+      errors.push("Invalid value for lastModifiedBy");
+    }
+    if (errors.length > 0) {
+      return res.status(400).json({ error: "Invalid settings", details: errors });
+    }
+
+    const isThemeOnly = Object.keys(body).every((k) => k === "theme" || k === "lastModifiedBy");
 
     try {
-      const filteredBody: any = {};
-      for (const field of ALLOWED_SETTINGS_FIELDS) {
-        if (req.body?.[field] !== undefined) {
-          filteredBody[field] = req.body[field];
-        }
-      }
-
       const currentSettings = await db.select().from(settings).where(eq(settings.id, "global")).limit(1);
-      
+
       const updateData: any = {
         ...filteredBody,
         updatedAt: new Date(),
-        lastModifiedBy: req.body?.lastModifiedBy || "A Writer"
+        lastModifiedBy: lastModifiedBy || "A Writer",
       };
-      
+
       if (updateData.lastModifiedBy !== "System" && !isThemeOnly) {
         updateData.setupUpdateCount = (currentSettings[0]?.setupUpdateCount || 0) + 1;
       }
@@ -72,7 +61,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await db.insert(settings).values({
           ...DEFAULT_SETTINGS,
           id: "global",
-          ...updateData
+          ...updateData,
         });
       } else {
         await db.update(settings).set(updateData).where(eq(settings.id, "global"));

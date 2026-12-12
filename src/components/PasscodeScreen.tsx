@@ -36,12 +36,13 @@ export function PasscodeScreen({ onLogin, onBypassSuccess, theme: propTheme, upd
     setCurrentTheme(nextTheme);
     document.documentElement.classList.toggle('dark', nextTheme === 'dark');
     localStorage.setItem('smeemo_theme', nextTheme);
+    // Saving the theme to the server requires a session; only pass updateSettings when signed in.
     if (updateSettings) {
       updateSettings({ theme: nextTheme });
     }
   };
   
-  const [recentVisit, setRecentVisit] = useState<{ ip?: string, time?: string, device?: string } | null>(null);
+  const [recentVisit, setRecentVisit] = useState<{ time: string } | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [hintPasscode, setHintPasscode] = useState('');
   
@@ -89,15 +90,12 @@ export function PasscodeScreen({ onLogin, onBypassSuccess, theme: propTheme, upd
   const [isBypassing, setIsBypassing] = useState(false);
 
   useEffect(() => {
-    fetch('/api/session/recent')
+    // Without a session the API only returns the last unlock time (no IP/device).
+    fetch('/api/session/recent', { credentials: 'include' })
       .then(res => res.json())
       .then(data => {
         if (data.lastVisitTime) {
-          setRecentVisit({
-            ip: data.lastVisitIp,
-            time: data.lastVisitTime,
-            device: data.lastVisitDevice
-          });
+          setRecentVisit({ time: data.lastVisitTime });
         }
       })
       .catch(() => console.error("Could not fetch recent visit"));
@@ -442,9 +440,8 @@ export function PasscodeScreen({ onLogin, onBypassSuccess, theme: propTheme, upd
         >
           <div className="flex flex-col gap-1 text-ink bg-bg-surface/90 backdrop-blur-sm px-4 py-2 rounded-xl border-2 border-ink/10 shadow-sm text-xs pointer-events-auto">
             <div className="inline-flex items-center justify-center gap-1.5 text-ink-muted text-[10px] font-black uppercase">
-              <Info className="w-3 h-3" /> Last Unlock: {format(parseISO(recentVisit.time!), 'MMM d, yyyy \u00B7 h:mm a')}
+              <Info className="w-3 h-3" /> Last Unlock: {format(parseISO(recentVisit.time), 'MMM d, yyyy \u00B7 h:mm a')}
             </div>
-            {recentVisit.ip && <p className="text-[10px] font-mono opacity-70">IP: {recentVisit.ip}</p>}
           </div>
         </motion.div>
       )}
