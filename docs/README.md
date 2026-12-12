@@ -21,17 +21,17 @@ The interface is built to feel like a tactile, shared writing suite.
 ## Documentation
 
 - **[Architecture & Technical Guide](./ARCHITECTURE.md)**: Details on the stack, data model, API, and local development.
-- **[Design Tokens](./ARCHITECTURE.md#design-recipes)**: Visual system details (colors, typography, motion).
 
 ## Stack
 
 - **Frontend**: React 19, Vite 6, Tailwind CSS 4, Motion, Recharts.
-- **Backend**: Express 5 (Serverless via Vercel).
+- **Backend**: Vercel serverless functions (one per file in `api/`).
 - **Database**: Neon PostgreSQL via Drizzle ORM.
-- **Auth**: Passcode gate with HTTP-only JWT sessions.
+- **Auth**: Passcode gate with HttpOnly, SameSite=Lax JWT session cookies.
 
 ## Setup
 
-1. Set `PASSCODE` and `DATABASE_URL` in your environment.
-2. Run `npm install`.
-3. Run `npm run dev` to start the dashboard.
+1. Copy `.env.example` to `.env.local` and set `DATABASE_URL`, `SESSION_SECRET`, and (optionally) `PASSCODE`.
+2. Run `npm ci`.
+3. Run `npm run dev` to start the dashboard (uses an in-memory mock API).
+4. Run `npm test` and `npm run lint` before pushing.

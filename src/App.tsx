@@ -16,12 +16,12 @@ export default function App() {
     }
   }, [settings?.theme]);
 
-  // Allow bypassing via environment variable or URL parameter
-  const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-  const shouldBypassAuth = 
-    (import.meta.env.DEV && (typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname))) ||
-    import.meta.env.VITE_BYPASS_PASSCODE === 'true' ||
-    urlParams.get('bypass') === 'true';
+  // Local development only: skip the lock screen on localhost (or with VITE_BYPASS_PASSCODE=true
+  // in dev). Production builds always show it; the API enforces the session cookie regardless.
+  const shouldBypassAuth =
+    import.meta.env.DEV &&
+    ((typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)) ||
+      import.meta.env.VITE_BYPASS_PASSCODE === 'true');
 
   const effectivelyAuthorized = shouldBypassAuth || isAuthorized;
 
@@ -68,7 +68,6 @@ export default function App() {
               onLogin={login}
               onBypassSuccess={checkSession}
               theme={settings?.theme}
-              updateSettings={tracker.updateSettings}
             />
           </motion.div>
         )}

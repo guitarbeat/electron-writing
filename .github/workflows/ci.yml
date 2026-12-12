@@ -47,6 +47,9 @@ jobs:
       - name: Lint (Type Check)
         run: npm run lint
 
+      - name: Unit tests
+        run: npm test
+
       - name: Build
         run: npm run build
 
@@ -54,6 +57,3 @@ jobs:
         run: npm run db:push
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-
-    # Note: If tests require a real DB, you'd add a postgres service container here.
-    # For now, we assume logic_test.ts can run or fail gracefully if the DB is missing.

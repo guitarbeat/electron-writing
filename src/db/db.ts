@@ -1,7 +1,27 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
+import type { PoolConfig } from "pg";
+
 const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+
+/**
+ * TLS settings for the pool. Certificates are always verified for remote databases (Neon uses
+ * publicly trusted certs). TLS is only skipped for local databases or an explicit sslmode=disable.
+ */
+export function getSslConfig(connectionString: string): PoolConfig["ssl"] {
+  try {
+    const url = new URL(connectionString);
+    const sslmode = url.searchParams.get("sslmode");
+    const isLocalHost = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname);
+    if (sslmode === "disable" || (isLocalHost && !sslmode)) {
+      return false;
+    }
+  } catch {
+    // Not a URL; fall through to verified TLS.
+  }
+  return { rejectUnauthorized: true };
+}
 
 let pool: Pool | null = null;
 let database: ReturnType<typeof drizzle> | null = null;
@@ -13,7 +33,7 @@ function getPool(): Pool {
     }
     pool = new Pool({
       connectionString: DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
+      ssl: getSslConfig(DATABASE_URL),
     });
   }
   return pool;

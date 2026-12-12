@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { db } from "../src/db/db.js";
 import { entries, settings } from "../src/db/schema.js";
-import { isAuthenticated } from "../src/lib/auth.js";
+import { isAuthenticated, requireJson } from "../src/lib/auth.js";
+import { sanitizeSettings } from "../src/lib/settings.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!isAuthenticated(req)) {
@@ -12,8 +13,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  if (!requireJson(req, res)) return;
+
+  const { entries: importEntries, settings: importSettings, mode = "merge" } = req.body || {};
+
+  if (mode !== "merge" && mode !== "replace") {
+    return res.status(400).json({ error: "mode must be 'merge' or 'replace'" });
+  }
+  if (importEntries !== undefined && importEntries !== null && !Array.isArray(importEntries)) {
+    return res.status(400).json({ error: "entries must be an array" });
+  }
+
+  // Strict allow-list shared with PATCH /api/settings (passcode is never imported).
+  const { data: filteredSettings, errors } = sanitizeSettings(importSettings, { allowPasscode: false });
+  if (errors.length > 0) {
+    return res.status(400).json({ error: "Invalid settings", details: errors });
+  }
+  const hasSettings = importSettings !== undefined && importSettings !== null;
+
   try {
-    const { entries: importEntries, settings: importSettings, mode } = req.body || {};
     
     await db.transaction(async (tx) => {
       if (mode === "replace") {
@@ -22,7 +40,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (importEntries && Array.isArray(importEntries)) {
         for (const entry of importEntries) {
-          if (!entry.date || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) continue;
+          if (!entry || typeof entry.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) continue;
 
           const parsedAaron = parseInt(entry.aaronWords);
           const parsedElectra = parseInt(entry.electraWords);
@@ -56,17 +74,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
-      if (importSettings) {
-        const { id, createdAt, updatedAt, passcode, ...filteredSettings } = importSettings;
+      if (hasSettings) {
         await tx.insert(settings).values({
-          ...filteredSettings,
+          ...(filteredSettings as any),
           id: "global",
           isSetupComplete: true,
           updatedAt: new Date(),
         }).onConflictDoUpdate({
           target: settings.id,
           set: {
-            ...filteredSettings,
+            ...(filteredSettings as any),
             isSetupComplete: true,
             updatedAt: new Date(),
           }

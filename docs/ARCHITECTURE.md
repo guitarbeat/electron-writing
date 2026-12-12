@@ -53,7 +53,7 @@ Calculated in `src/lib/stats.ts` using the tracking logic:
 
 ## API Contract
 
-The frontend talks to Express routes under `/api`. Every data route requires the HTTP-only `clean_writer_session` cookie.
+The frontend talks to Vercel serverless functions under `/api`. Every data route requires the HttpOnly `clean_writer_session` cookie (`SameSite=Lax`); mutating routes only accept `application/json` bodies.
 
 ### Session Routes
 - `POST /api/session`: Validates passcode and sets the session cookie.
@@ -74,7 +74,8 @@ The frontend talks to Express routes under `/api`. Every data route requires the
 ## Environment Configuration
 
 Required Variables:
-- `PASSCODE`: The shared secret for the gate.
+- `SESSION_SECRET`: 32+ random characters used to sign session cookies (required when deployed).
+- `PASSCODE`: The shared passcode for the gate (defaults to `5947`).
 - `DATABASE_URL`: Neon pooled PostgreSQL connection string.
 
 Optional Variables:

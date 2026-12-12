@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { db } from "../../src/db/db.js";
 import { entries } from "../../src/db/schema.js";
 import { eq, desc } from "drizzle-orm";
-import { isAuthenticated } from "../../src/lib/auth.js";
+import { isAuthenticated, requireJson } from "../../src/lib/auth.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!isAuthenticated(req)) {
@@ -15,13 +15,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const allEntries = await db.select().from(entries).orderBy(desc(entries.id));
       return res.status(200).json(allEntries);
     } catch (err: any) {
-      console.warn("API Error (Entries GET):", err.message);
-      return res.status(200).json([]);
+      console.error("API Error (Entries GET):", err.message);
+      return res.status(500).json({ error: "Failed to load entries" });
     }
   }
 
   // POST - Create/upsert entry
   if (req.method === "POST") {
+    if (!requireJson(req, res)) return;
     try {
       const { date, aaronWords, electraWords, aaronTime, electraTime, note } = req.body || {};
 
